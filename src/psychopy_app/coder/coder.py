@@ -1387,8 +1387,10 @@ class CoderFrame(BaseAuiFrame, handlers.ThemeMixin):
         self.fileHistory.UseMenu(self.recentFilesMenu)
         for filename in self.appData['fileHistory']:
             self.fileHistory.AddFileToHistory(filename)
+        firstId = self.fileHistory.GetBaseId()
+        lastId = firstId + self.fileHistory.GetMaxFiles() - 1
         self.Bind(wx.EVT_MENU_RANGE, self.OnFileHistory,
-                  id=wx.ID_FILE1, id2=wx.ID_FILE9)
+                  id=firstId, id2=lastId)
 
         # add items to file menu
         keyCodes = self.app.keys
@@ -2072,7 +2074,7 @@ class CoderFrame(BaseAuiFrame, handlers.ThemeMixin):
 
     def OnFileHistory(self, evt=None):
         # get the file based on the menu ID
-        fileNum = evt.GetId() - wx.ID_FILE1
+        fileNum = evt.GetId() - self.fileHistory.GetBaseId()
         path = self.fileHistory.GetHistoryFile(fileNum)
         self.setCurrentDoc(path)  # load the file
         # add it back to the history so it will be moved up the list
