@@ -85,6 +85,9 @@ build-backend = "pdm.backend"
 exclude-newer = "7 days"
 exclude-newer-package = { psychopy = false }
 
+[tool.uv.pip]
+only-binary = ["opencv-python", "pyqt6", "psychtoolbox"]
+
 [tool.pdm.build]
 includes = []
 excludes = ["building/"]
