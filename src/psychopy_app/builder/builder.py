@@ -308,8 +308,10 @@ class BuilderFrame(BaseAuiFrame, handlers.ThemeMixin):
         for filename in self.appData['fileHistory']:
             if os.path.exists(filename):
                 self.fileHistory.AddFileToHistory(filename)
+        firstId = self.fileHistory.GetBaseId()
+        lastId = firstId + self.fileHistory.GetMaxFiles() - 1
         self.Bind(wx.EVT_MENU_RANGE, self.OnFileHistory,
-                  id=wx.ID_FILE1, id2=wx.ID_FILE9)
+                  id=firstId, id2=lastId)
         keys = self.app.keys
         menu = self.fileMenu
         menu.Append(
@@ -1039,7 +1041,7 @@ class BuilderFrame(BaseAuiFrame, handlers.ThemeMixin):
     def OnFileHistory(self, evt=None):
         """get the file based on the menu ID
         """
-        fileNum = evt.GetId() - wx.ID_FILE1
+        fileNum = evt.GetId() - self.fileHistory.GetBaseId()
         path = self.fileHistory.GetHistoryFile(fileNum)
         self.fileOpen(filename=path)
         # add it back to the history so it will be moved up the list
