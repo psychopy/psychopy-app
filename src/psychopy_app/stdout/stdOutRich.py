@@ -49,11 +49,8 @@ class StdOutRich(wx.richtext.RichTextCtrl, _BaseErrorHandler, handlers.ThemeMixi
         self.prefs = prefs
         self.paths = prefs.paths
 
-        if font and fontSize:
-            currFont = self.GetFont()
-            currFont.SetFaceName(font)
-            currFont.SetPointSize(fontSize)
-            self.BeginFont(currFont)
+        self._font = font
+        self._fontSize = fontSize
 
         self.parent = parent
         self.app = app
@@ -65,34 +62,41 @@ class StdOutRich(wx.richtext.RichTextCtrl, _BaseErrorHandler, handlers.ThemeMixi
         handlers.ThemeMixin._applyAppTheme(self)
         # get base font
         font = fonts.coderTheme.base
+        outputFont = wx.Font(font.obj)
+        if self._font and self._font.casefold() != "from theme...":
+            if not outputFont.SetFaceName(self._font):
+                outputFont = wx.Font(font.obj)
+        if self._fontSize is not None:
+            outputFont.SetPointSize(self._fontSize)
         # dict of styles
         self._styles = {
             'base': wx.richtext.RichTextAttr(wx.TextAttr(
                 colText=font.foreColor,
                 colBack=font.backColor,
-                font=font.obj,
+                font=outputFont,
             )),
             'error': wx.richtext.RichTextAttr(wx.TextAttr(
                 colText=colors.scheme['red'],
                 colBack=font.backColor,
-                font=font.obj,
+                font=outputFont,
             )),
             'warning': wx.richtext.RichTextAttr(wx.TextAttr(
                 colText=colors.scheme['orange'],
                 colBack=font.backColor,
-                font=font.obj,
+                font=outputFont,
             )),
             'info': wx.richtext.RichTextAttr(wx.TextAttr(
                 colText=colors.scheme['lightgrey'],
                 colBack=font.backColor,
-                font=font.obj,
+                font=outputFont,
             )),
             'link': wx.richtext.RichTextAttr(wx.TextAttr(
                 colText=colors.scheme['blue'],
                 colBack=font.backColor,
-                font=font.obj,
+                font=outputFont,
             )),
         }
+        self.SetDefaultStyle(self._styles['base'])
         # connect logging levels to styles
         from psychopy import logging
         self.logLevelStyles = {
@@ -352,12 +356,12 @@ class ScriptOutputCtrl(StdOutRich, handlers.ThemeMixin):
             self,
             parent,
             size=wx.DefaultSize if size is None else size,
-            style=style)
+            style=style,
+            font=font,
+            fontSize=fontSize)
 
         self.parent = parent
         self.tabIcon = "stdout"
-        self._font = font
-        self._fontSize = fontSize
         self.Bind(wx.EVT_TEXT_URL, self.onURL)
 
     def onURL(self, evt):
