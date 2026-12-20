@@ -603,6 +603,13 @@ class CodeEditor(BaseCodeEditor, CodeEditorFoldingMixin, handlers.ThemeMixin):
 
         self.theme = self.app.prefs.app['theme']
 
+    def _applyAppTheme(self):
+        handlers.styleCodeEditor(
+            self,
+            faceName=self.prefs['codeFont'],
+            pointSize=self.prefs['codeFontSize'],
+        )
+
     def setFonts(self):
         """Make some styles,  The lexer defines what each style is used for,
         we just have to define what each style looks like.  This set is
@@ -1257,7 +1264,11 @@ class CoderFrame(BaseAuiFrame, handlers.ThemeMixin):
         self.shelf.AddPage(self.shell, _translate('Shell'))
 
         # script output panel
-        self.consoleOutputPanel = ScriptOutputPanel(self.shelf)
+        self.consoleOutputPanel = ScriptOutputPanel(
+            self.shelf,
+            font=self.prefs['outputFont'],
+            fontSize=self.prefs['outputFontSize'],
+        )
         self.consoleOutput = self.consoleOutputPanel.ctrl
         self.consoleOutput.SetName("ConsoleOutput")
         self.shelf.AddPage(self.consoleOutputPanel, _translate('Output'))

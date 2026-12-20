@@ -25,6 +25,44 @@ def test_app_launch(app):
     app.showCoder()
 
 
+def test_coder_uses_separate_editor_and_output_fonts(app, tmp_path, monkeypatch):
+    import wx
+    import wx.richtext
+    import wx.stc
+
+    from psychopy_app.coder.coder import CoderFrame
+    from psychopy_app.themes import fonts
+
+    theme_face = fonts.coderTheme.base.obj.GetFaceName()
+    faces = [name for name in wx.FontEnumerator.GetFacenames()
+             if name != theme_face and not name.startswith("@")]
+    if len(faces) < 2:
+        pytest.skip("Two font faces apart from the theme are required")
+
+    code_face, output_face = faces[:2]
+    monkeypatch.setitem(app.prefs.coder, "codeFont", code_face)
+    monkeypatch.setitem(app.prefs.coder, "codeFontSize", 17)
+    monkeypatch.setitem(app.prefs.coder, "outputFont", output_face)
+    monkeypatch.setitem(app.prefs.coder, "outputFontSize", 13)
+
+    source = tmp_path / "probe.py"
+    source.write_text("answer = 42\n", encoding="utf-8")
+    coder = CoderFrame(None, wx.ID_ANY, "Font test", files=[str(source)], app=app)
+    try:
+        assert coder.currentDoc.StyleGetFaceName(wx.stc.STC_P_DEFAULT) == code_face
+        assert coder.currentDoc.StyleGetSize(wx.stc.STC_P_DEFAULT) == 17
+
+        output = coder.outputWindow
+        output.Clear()
+        output.write("Font test\n")
+        style = wx.richtext.RichTextAttr()
+        assert output.GetStyle(0, style)
+        assert style.GetFontFaceName() == output_face
+        assert style.GetFontSize() == 13
+    finally:
+        coder.Destroy()
+
+
 @pytest.mark.parametrize("show, method, suffix", [
     ("showCoder", "setCurrentDoc", ".py"),
     ("showBuilder", "fileOpen", ".psyexp"),

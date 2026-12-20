@@ -57,9 +57,15 @@ def styleNotebook(target):
     target.GetAuiManager().Update()
 
 
-def styleCodeEditor(target):
+def styleCodeEditor(target, faceName=None, pointSize=None):
     from . import fonts
     fonts.coderTheme.load(theme.code)
+
+    preferredFace = None
+    if faceName and faceName.casefold() != "from theme...":
+        font = wx.Font(fonts.coderTheme.base.obj)
+        if font.SetFaceName(faceName):
+            preferredFace = font.GetFaceName()
 
     target.SetBackgroundColour(colors.app['tab_bg'])
     # Set margin
@@ -105,8 +111,8 @@ def styleCodeEditor(target):
         if isinstance(font, dict) and tag == target.GetLexer():
             # If tag is the current lexer, then get styles from sub-dict
             for subtag, subfont in font.items():
-                target.StyleSetSize(subtag, subfont.pointSize)
-                target.StyleSetFaceName(subtag, subfont.obj.GetFaceName())
+                target.StyleSetSize(subtag, pointSize or subfont.pointSize)
+                target.StyleSetFaceName(subtag, preferredFace or subfont.obj.GetFaceName())
                 target.StyleSetBold(subtag, subfont.bold)
                 target.StyleSetItalic(subtag, subfont.italic)
                 target.StyleSetForeground(subtag, subfont.foreColor)
@@ -116,8 +122,8 @@ def styleCodeEditor(target):
             continue
         else:
             # If tag is a direct style tag, apply
-            target.StyleSetSize(tag, font.pointSize)
-            target.StyleSetFaceName(tag, font.obj.GetFaceName())
+            target.StyleSetSize(tag, pointSize or font.pointSize)
+            target.StyleSetFaceName(tag, preferredFace or font.obj.GetFaceName())
             target.StyleSetBold(tag, font.bold)
             target.StyleSetItalic(tag, font.italic)
             target.StyleSetForeground(tag, font.foreColor)
