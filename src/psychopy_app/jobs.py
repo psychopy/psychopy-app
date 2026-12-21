@@ -36,7 +36,9 @@ __all__ = [
 import os.path
 
 import wx
+import locale
 import os
+import re
 import sys
 from subprocess import Popen, PIPE
 from threading import Thread, Event
@@ -74,6 +76,19 @@ KILL_ERROR = wx.KILL_ERROR
 from psychopy_app import getAppInstance
 
 
+_escapedPipeBytes = re.compile(r'[\udc80-\udcff]+')
+
+
+def _decodePipeOutput(text):
+    # Python output is UTF-8. Native libraries may write in the system encoding.
+    # Decode only the bytes that UTF-8 left untouched through surrogateescape.
+    encoding = 'mbcs' if sys.platform == 'win32' else locale.getpreferredencoding(False)
+    return _escapedPipeBytes.sub(
+        lambda match: match[0].encode('utf-8', 'surrogateescape').decode(encoding, 'replace'),
+        text,
+    )
+
+
 class PipeReader(Thread):
     """Thread for reading standard stream pipes. This is used by the `Job` class
     to provide non-blocking reads of pipes.
@@ -90,7 +105,7 @@ class PipeReader(Thread):
         self.daemon = True
 
         self._fdpipe = fdpipe  # pipe file descriptor
-        # queue objects for passing bytes to the main thread
+        # queue objects for passing text to the main thread
         self._queue = Queue(maxsize=1)
         # Overflow buffer if the queue is full, prevents data loss if the
         # application isn't reading the pipe quick enough.
@@ -101,10 +116,10 @@ class PipeReader(Thread):
 
     @property
     def isAvailable(self):
-        """Are there bytes available to be read (`bool`)?"""
+        """Is there text available to be read (`bool`)?"""
         if self._queue.full():
             return True
-        elif self._overflowBuffer:  # have leftover bytes
+        elif self._overflowBuffer:  # have leftover text
             self._queue.put("".join(self._overflowBuffer))
             self._overflowBuffer = []  # clear the overflow buffer
             return True
@@ -112,13 +127,13 @@ class PipeReader(Thread):
             return False
 
     def read(self):
-        """Read all bytes enqueued by the thread coming off the pipe. This is
+        """Read all text enqueued by the thread coming off the pipe. This is
         a non-blocking operation. The value `''` is returned if there is no
         new data on the pipe since the last `read()` call.
 
         Returns
         -------
-        bytes
+        str
             Most recent data passed from the subprocess since the last `read()`
             call.
 
@@ -129,33 +144,25 @@ class PipeReader(Thread):
             return ''
 
     def run(self):
-        """Payload routine for the thread. This reads bytes from the pipe and
-        enqueues them.
-        """
-        # read bytes in chunks until EOF
-        for pipeBytes in iter(self._fdpipe.readline, b''):
-            # put bytes into the queue, handle overflows if the queue is full
-            if not self._queue.full():
-                # we have room, check if we have a backlog of bytes to send
-                if self._overflowBuffer:
-                    pipeBytes = "".join(self._overflowBuffer) + pipeBytes
-                    self._overflowBuffer = []  # clear the overflow buffer
+        """Read and enqueue lines of text from the pipe until EOF."""
+        try:
+            for line in iter(self._fdpipe.readline, ''):
+                line = _decodePipeOutput(line)
+                if not self._queue.full():
+                    if self._overflowBuffer:
+                        line = "".join(self._overflowBuffer) + line
+                        self._overflowBuffer = []
+                    self._queue.put(line)
+                else:
+                    self._overflowBuffer.append(line)
 
-                # write bytes to the queue
-                self._queue.put(pipeBytes)
-            else:
-                # Put bytes into buffer if the queue hasn't been emptied quick
-                # enough. These bytes will be passed along once the queue has
-                # space.
-                self._overflowBuffer.append(pipeBytes)
-
-            if self._stopSignal.is_set():
-                break
-
-        self._closedSignal.set()
+                if self._stopSignal.is_set():
+                    break
+        finally:
+            self._closedSignal.set()
 
     def stop(self):
-        """Call this to signal the thread to stop reading bytes."""
+        """Call this to signal the thread to stop reading text."""
         self._stopSignal.set()
         while not self._closedSignal.is_set():
             time.sleep(0.01)
@@ -285,10 +292,10 @@ class Job:
                 shell=False,
                 cwd=cwd,
                 env=scriptEnv,
-                # universal_newlines=True,  # gives us back a string instead of bytes
                 creationflags=0,
-                text=False,
-                encoding='utf-8'
+                text=True,
+                encoding='utf-8',
+                errors='surrogateescape',
             )
         except FileNotFoundError:
             return -1  # negative PID means failure
@@ -638,10 +645,10 @@ class Job:
         for i, p in enumerate((self._stdoutReader, self._stderrReader)):
             subprocPipeFd = p.stop()
             subprocPipeFd.flush()
-            pipeBytes = subprocPipeFd.read()
+            pipeText = _decodePipeOutput(subprocPipeFd.read())
             wx.CallAfter(
                 self._inputCallback if i == 0 else self._errorCallback,
-                pipeBytes)
+                pipeText)
 
         # flush remaining bytes, write out
         self._stdoutReader.join(timeout=1)
