@@ -3831,6 +3831,7 @@ class FlowCanvas(wx.ScrolledWindow, handlers.ThemeMixin):
         self.draw()
         if 'conditions' in loop.params:
             condOrig = loop.params['conditions'].val
+        if 'conditionsFile' in loop.params:
             condFileOrig = loop.params['conditionsFile'].val
         title = loop.params['name'].val + ' Properties'
         loopDlg = DlgLoopProperties(frame=self.frame,
@@ -3838,13 +3839,9 @@ class FlowCanvas(wx.ScrolledWindow, handlers.ThemeMixin):
                                     title=title, loop=loop)
         if loopDlg.OK:
             prevLoop = loop
-            if loopDlg.params['loopType'].val == 'staircase':
-                loop = loopDlg.stairHandler
-            elif loopDlg.params['loopType'].val == 'interleaved staircases':
-                loop = loopDlg.multiStairHandler
-            else:
-                # ['random','sequential', 'fullRandom', ]
-                loop = loopDlg.trialHandler
+            # the handler matching the chosen loop type (staircase handlers have
+            # no 'loopType' param to ask)
+            loop = loopDlg.currentHandler
             # if the loop is a whole new class then we can't just update the
             # params
             if loop.getType() != prevLoop.getType():
@@ -3860,9 +3857,11 @@ class FlowCanvas(wx.ScrolledWindow, handlers.ThemeMixin):
                 flow.addLoop(loop, startII, endII)
             self.frame.addToUndoStack("EDIT Loop `%s`" %
                                       (loop.params['name'].val))
-        elif 'conditions' in loop.params:
-            loop.params['conditions'].val = condOrig
-            loop.params['conditionsFile'].val = condFileOrig
+        else:
+            if 'conditions' in loop.params:
+                loop.params['conditions'].val = condOrig
+            if 'conditionsFile' in loop.params:
+                loop.params['conditionsFile'].val = condFileOrig
         # remove the points from the timeline
         self.setDrawPoints(None)
         self.draw()
@@ -4472,7 +4471,13 @@ class FlowCanvas(wx.ScrolledWindow, handlers.ThemeMixin):
                        'fullRandom': 'fullRandom',
                        'staircase': 'staircase',
                        'interleaved staircases': "interl'vd stairs"}]
-            name += ' ' + abbrev[flowsize][loop.params['loopType'].val] + ')'
+            if 'loopType' in loop.params:
+                loopType = loop.params['loopType'].val
+            else:
+                # staircase handlers have no 'loopType' param
+                loopType = {'StairHandler': 'staircase',
+                            'MultiStairHandler': 'interleaved staircases'}[loop.type]
+            name += ' ' + abbrev[flowsize][loopType] + ')'
         if flowsize == 0:
             if len(name) > 9:
                 name = ' ' + name[:8] + '..'

@@ -1214,7 +1214,12 @@ class DlgLoopProperties(_BaseParamsDlg):
             self.currentType = 'staircase'
         elif loop.type == 'MultiStairHandler':
             self.conditions = loop.params['conditions'].val
-            self.conditionsFile = loop.params['conditionsFile'].val
+            # there is one conditions file param per stair type
+            stairType = loop.params['stairType'].val
+            self.conditionsFile = loop.params[f'conditionsFile_{stairType}'].val
+            if not self.conditionsFile and 'conditionsFile' in loop.params:
+                # saved by an older version, with one param for all stair types
+                self.conditionsFile = loop.params['conditionsFile'].val
             self.multiStairHandler = self.currentHandler = loop
             self.currentType = 'interleaved staircases'
         elif loop.type == 'QuestHandler':
@@ -1275,8 +1280,11 @@ class DlgLoopProperties(_BaseParamsDlg):
 
         # make sure we set this back regardless of whether OK
         # otherwise it will be left as a summary string, not a conditions
-        if 'conditionsFile' in self.currentHandler.params:
-            self.currentHandler.params['conditions'].val = self.conditions
+        if 'conditions' in self.currentHandler.params:
+            conditions = self.conditions
+            if self.currentHandler is self.multiStairHandler and conditions is None:
+                conditions = []
+            self.currentHandler.params['conditions'].val = conditions
 
     def Validate(self, *args, **kwargs):
         for ctrl in self.globalCtrls.values():
@@ -1345,17 +1353,23 @@ class DlgLoopProperties(_BaseParamsDlg):
         panelSizer = wx.GridBagSizer(0, 0)
         panel.SetSizer(panelSizer)
         row = 0
-        # add staircase options to current handler
-        self.currentHandler.params['loopType'].allowedVals += ["staircase", "interleaved staircases"]
+        # the loop type ctrl always uses the TrialHandler's param, as staircase
+        # handlers don't have one
+        loopTypeParam = self.trialHandler.params['loopType']
+        loopTypeParam.val = self.currentType
+        # add staircase options (only once, the param may be reused)
+        for option in ("staircase", "interleaved staircases"):
+            if option not in loopTypeParam.allowedVals:
+                loopTypeParam.allowedVals.append(option)
         # make ctrls
         for fieldName in ('name', 'loopType', 'isTrials'):
-            try:
-                label = self.currentHandler.params[fieldName].label
-            except Exception:
-                label = fieldName
+            if fieldName == 'loopType':
+                param = loopTypeParam
+            else:
+                param = self.currentHandler.params[fieldName]
             self.globalCtrls[fieldName] = ctrls = ParamCtrls(
-                dlg=self, parent=panel, label=label, fieldName=fieldName,
-                param=self.currentHandler.params[fieldName])
+                dlg=self, parent=panel, label=param.label or fieldName,
+                fieldName=fieldName, param=param)
             panelSizer.Add(ctrls.nameCtrl, [row, 0], border=3,
                            flag=wx.LEFT | wx.RIGHT | wx.ALIGN_CENTER_VERTICAL | wx.EXPAND)
             if hasattr(ctrls.valueCtrl, '_szr'):
@@ -1462,11 +1476,12 @@ class DlgLoopProperties(_BaseParamsDlg):
         handler = self.multiStairHandler
         # loop through the params
         keys = list(handler.params.keys())
-        # add conditions stuff to the *end*
-        # add conditions stuff to the *end*
+        # files saved by older versions have a single 'conditionsFile' param,
+        # which gets no ctrl of its own (getParams keeps it up to date)
+        legacyConditionsFile = handler.params.get('conditionsFile')
         if 'conditionsFile' in keys:
             keys.remove('conditionsFile')
-            keys.append('conditionsFile')
+        # add conditions stuff to the *end*
         if 'conditions' in keys:
             keys.remove('conditions')
             keys.append('conditions')
@@ -1527,16 +1542,20 @@ class DlgLoopProperties(_BaseParamsDlg):
                 row += 1
             # update conditions file param on change
             if fieldName == "stairType":
-                def onStairType(evt):
-                    self.multiStairCtrls['conditionsFile'] = self.multiStairCtrls[f"conditionsFile_{evt.GetString()}"]
-                ctrls.setChangesCallback(onStairType)
+                ctrls.valueCtrl.Bind(
+                    paramCtrls.EVT_PARAM_CHANGED, self.onStairTypeChanged)
             # Bind file button with its own special method
             if fieldName.startswith("conditionsFile"):
                 ctrls.valueCtrl.fileBtn.Bind(wx.EVT_BUTTON, self.onBrowseTrialsFile)
             # store info about the field
             self.multiStairCtrls[fieldName] = ctrls
         # set initial stair type
-        self.multiStairCtrls['conditionsFile'] = self.multiStairCtrls[f"conditionsFile_simple"]
+        stairType = handler.params['stairType'].val
+        self.multiStairCtrls['conditionsFile'] = self.multiStairCtrls[f"conditionsFile_{stairType}"]
+        # show the file from an older version in the ctrl for this stair type
+        activeCtrl = self.multiStairCtrls['conditionsFile'].valueCtrl
+        if legacyConditionsFile is not None and not activeCtrl.getValue():
+            activeCtrl.setValue(str(legacyConditionsFile.val))
         panelSizer.AddGrowableCol(1, 1)
 
         return panel
@@ -1653,6 +1672,13 @@ class DlgLoopProperties(_BaseParamsDlg):
     @type.setter
     def type(self, value):
         self.setCtrls(value)
+
+    def onStairTypeChanged(self, evt=None):
+        """Point 'conditionsFile' at the ctrl for the newly chosen stair type."""
+        stairType = self.multiStairCtrls['stairType'].valueCtrl.getValue()
+        self.multiStairCtrls['conditionsFile'] = self.multiStairCtrls[f"conditionsFile_{stairType}"]
+        if evt is not None:
+            evt.Skip()
 
     def onTypeChanged(self, evt=None):
         newType = self.globalCtrls['loopType'].valueCtrl.getValue()
